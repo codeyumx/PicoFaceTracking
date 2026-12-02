@@ -126,7 +126,6 @@ public final class TrackingService extends Service implements Tracker.Listener {
     @Override
     public void onFailure(Text reason) {
         status = new Text(R.string.status_stopped, reason);
-        new Prefs(this).setEnabled(false);
         mainThread.post(this::stopSelf);
     }
 

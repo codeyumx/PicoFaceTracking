@@ -59,7 +59,7 @@ final class Tracker implements Runnable {
     private static final long STREAMING_GRACE_MS = 2000;
     private static final long HANDSHAKE_TIMEOUT_MS = 2000;
     private static final int DISCOVERY_RECEIVE_TIMEOUT_MS = 1000;
-    private static final long MULTICAST_REJOIN_MS = 10_000;
+    private static final long MULTICAST_REJOIN_MS = 5_000;
     /** INFO plaintext with this headset's model, sent to a version 2 PC with every ping. */
     private static final byte[] INFO = Pairing.info(headsetModel());
 
@@ -109,7 +109,12 @@ final class Tracker implements Runnable {
                 Request request = discover();
                 if (request == null)
                     break;
-                stream(service, request);
+                try {
+                    stream(service, request);
+                } catch (IOException e) {
+                    // Wi-Fi switched off or lost: end this session and wait for the PC again once the network is back.
+                    Log.i(TAG, "Connection to " + request.address.getAddress().getHostAddress() + " lost: " + e.getMessage());
+                }
             }
         } catch (EyeTrackingService.ServiceException | IOException | RuntimeException e) {
             Log.e(TAG, "Tracking stopped", e);
