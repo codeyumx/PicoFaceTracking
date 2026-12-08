@@ -54,14 +54,7 @@ git push origin v1.12.1
 The tag build adds the paid features from the private repository and publishes the APK, `Pico4FaceTracking-VRCFT.zip`,
 `Pico4FaceTracking-OSCFT-native.zip` and their checksums as a GitHub release.
 
-### One version for app and modules
-
-The app, the .NET module and the native module share one version number. VRCFaceTracking reads `Version` from the
-.NET module's `module.json` and compares it with the latest release. OSCFT for VRC compares the native module's
-`Version` with `nativeModuleVersion` in `versions.json` on `main` (`UpdateFile` / `UpdateVersionField` in
-`native/module.json`). If either lags behind, users are told about an update forever, or never.
-
-Every release, set the same version in:
+Set the version in:
 
 | File | Field |
 |---|---|
