@@ -1,6 +1,7 @@
 package io.github.codeyumx.picofacetracking;
 
 import android.os.PowerManager;
+import android.util.Log;
 import android.view.Choreographer;
 import android.view.View;
 import android.widget.Button;
@@ -44,6 +45,7 @@ final class TestTab {
         status = activity.text("", 16);
         content.addView(status);
         content.addView(activity.text(activity.getString(R.string.test_note), 15));
+        // Escalating fixes for grey eyes: reset the tracking, restart the app, erase the app's data.
         content.addView(activity.text(activity.getString(R.string.test_reset_help), 15));
         Button reset = new Button(activity);
         reset.setText(R.string.test_reset);
@@ -51,10 +53,31 @@ final class TestTab {
         reset.setOnClickListener(button -> {
             reset.setEnabled(false);
             resetResult.setText(R.string.test_resetting);
-            activity.resetApp();
+            new Thread(() -> {
+                Text result = resetTracking();
+                activity.runOnUiThread(() -> {
+                    if (activity.isDestroyed())
+                        return;
+                    resetResult.setText(result.get(activity));
+                    reset.setEnabled(true);
+                });
+            }, "TrackingReset").start();
         });
         content.addView(reset);
         content.addView(resetResult);
+        content.addView(activity.text(activity.getString(R.string.test_restart_help), 15));
+        Button restart = new Button(activity);
+        restart.setText(R.string.test_restart);
+        restart.setOnClickListener(button -> {
+            restart.setEnabled(false);
+            resetResult.setText(R.string.test_restarting);
+            activity.restartApp();
+        });
+        content.addView(restart);
+        Button erase = new Button(activity);
+        erase.setText(R.string.test_erase);
+        erase.setOnClickListener(button -> activity.confirmEraseData());
+        content.addView(erase);
 
         content.addView(activity.heading(R.string.test_section_eyes));
         content.addView(activity.text(activity.getString(R.string.test_eyes_help), 15));
@@ -116,8 +139,24 @@ final class TestTab {
         return view;
     }
 
-    /** After a reset: what it did, shown under the button in the restarted app. */
-    void showResetResult(Text result) {
+    /**
+     * Stops eye and face tracking on the headset and lets every reader in the app start it again, without restarting
+     * the app (see EyeTrackingService.reset).
+     */
+    private static Text resetTracking() {
+        try {
+            boolean stopped = EyeTrackingService.connect().reset();
+            Log.i(Tracker.TAG, "Reset: eye and face tracking stopped and starting again"
+                    + (stopped ? "." : "; another app still runs eye or face tracking."));
+            return new Text(stopped ? R.string.test_reset_done : R.string.test_reset_other_app);
+        } catch (EyeTrackingService.ServiceException e) {
+            Log.w(Tracker.TAG, "Reset: " + e.getMessage());
+            return new Text(R.string.test_reset_failed, e.getMessage());
+        }
+    }
+
+    /** A result shown under the reset buttons, such as the one from the restart after Restart the app. */
+    void showResult(Text result) {
         resetResult.setText(result.get(activity));
     }
 

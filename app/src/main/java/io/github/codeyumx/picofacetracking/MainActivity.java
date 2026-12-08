@@ -1,6 +1,7 @@
 package io.github.codeyumx.picofacetracking;
 
 import android.app.Activity;
+import android.app.ActivityManager;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
@@ -57,9 +58,9 @@ public final class MainActivity extends Activity {
     /** Licence files are a few hundred bytes. */
     private static final int MAX_LICENCE_BYTES = 4096;
     private static final String SHOWING_TEST = "showing_test";
-    /** Set on the restart after a reset: the result's string resource, and its argument (an error) if any. */
-    private static final String EXTRA_RESET_RESULT = "reset_result";
-    private static final String EXTRA_RESET_DETAIL = "reset_detail";
+    /** Set on the restart after Restart the app: the result's string resource, and its argument (an error) if any. */
+    private static final String EXTRA_RESTART_RESULT = "restart_result";
+    private static final String EXTRA_RESTART_DETAIL = "restart_detail";
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable refresh = new Runnable() {
@@ -229,12 +230,12 @@ public final class MainActivity extends Activity {
         pages.addView(testTab.view());
         root.addView(pages, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
         setContentView(root);
-        // A restart after a reset opens the Test tab with the result; a recreated screen shows the tab it showed.
-        int resetResult = savedInstanceState == null ? getIntent().getIntExtra(EXTRA_RESET_RESULT, 0) : 0;
-        showTab(resetResult != 0 || savedInstanceState != null && savedInstanceState.getBoolean(SHOWING_TEST));
-        if (resetResult != 0) {
-            String detail = getIntent().getStringExtra(EXTRA_RESET_DETAIL);
-            testTab.showResetResult(detail != null ? new Text(resetResult, detail) : new Text(resetResult));
+        // A restart from the Test tab opens it with the result; a recreated screen shows the tab it showed.
+        int restartResult = savedInstanceState == null ? getIntent().getIntExtra(EXTRA_RESTART_RESULT, 0) : 0;
+        showTab(restartResult != 0 || savedInstanceState != null && savedInstanceState.getBoolean(SHOWING_TEST));
+        if (restartResult != 0) {
+            String detail = getIntent().getStringExtra(EXTRA_RESTART_DETAIL);
+            testTab.showResult(detail != null ? new Text(restartResult, detail) : new Text(restartResult));
         }
 
         requestMissingPermissions();
@@ -269,32 +270,62 @@ public final class MainActivity extends Activity {
     }
 
     /**
-     * Reset on the Test tab: stops this app's eye and face tracking on the headset and starts the app again in a new
+     * Restart the app on the Test tab: stops eye and face tracking on the headset and starts the app again in a new
      * process, so nothing of the old one is left (tracking threads, mapped ring buffers, leases, the PC connection).
      * The new process starts tracking again as opening the app does, and shows the Test tab with the result.
      */
-    void resetApp() {
+    void restartApp() {
         testTab.stop();
         TrackingService.stop(this);
         new Thread(() -> {
             int result;
             String detail = null;
             try {
-                result = EyeTrackingService.connect().reset() ? R.string.test_reset_done : R.string.test_reset_other_app;
+                result = EyeTrackingService.connect().reset() ? R.string.test_restart_done : R.string.test_restart_other_app;
             } catch (EyeTrackingService.ServiceException e) {
-                result = R.string.test_reset_failed;
+                result = R.string.test_restart_failed;
                 detail = e.getMessage();
             }
-            Log.i(Tracker.TAG, "Reset: restarting the app.");
+            Log.i(Tracker.TAG, "Restarting the app.");
             Intent restart = Intent.makeRestartActivityTask(new ComponentName(this, MainActivity.class))
-                    .putExtra(EXTRA_RESET_RESULT, result)
-                    .putExtra(EXTRA_RESET_DETAIL, detail);
+                    .putExtra(EXTRA_RESTART_RESULT, result)
+                    .putExtra(EXTRA_RESTART_DETAIL, detail);
             runOnUiThread(() -> {
                 startActivity(restart);
                 // The activity just started opens in a new process.
                 Process.killProcess(Process.myPid());
             });
-        }, "AppReset").start();
+        }, "AppRestart").start();
+    }
+
+    /** Erase all app data on the Test tab, after a confirmation: the app as after installing it. */
+    void confirmEraseData() {
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.erase_title)
+                .setMessage(R.string.erase_message)
+                .setPositiveButton(R.string.erase_confirm, (dialog, which) -> eraseData())
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    /**
+     * Stops eye and face tracking on the headset, then deletes the settings, the pairing key, the paired PC and the
+     * supporter licence. Android closes the app; opening it again starts as after installing it.
+     */
+    private void eraseData() {
+        testTab.stop();
+        TrackingService.stop(this);
+        new Thread(() -> {
+            try {
+                EyeTrackingService.connect().reset();
+            } catch (EyeTrackingService.ServiceException e) {
+                Log.w(Tracker.TAG, "Erase: cannot stop tracking: " + e.getMessage());
+            }
+            Log.i(Tracker.TAG, "Erasing all app data.");
+            // Kills this process when it succeeds.
+            if (!getSystemService(ActivityManager.class).clearApplicationUserData())
+                runOnUiThread(() -> testTab.showResult(new Text(R.string.erase_failed)));
+        }, "EraseData").start();
     }
 
     /** The Test tab runs the headset's tracking only while it is shown. */

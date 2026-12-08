@@ -4,6 +4,7 @@ import android.os.IBinder;
 import android.os.Parcel;
 import android.os.ParcelFileDescriptor;
 import android.os.RemoteException;
+import android.os.SystemClock;
 
 import java.io.IOException;
 import java.lang.reflect.Method;
@@ -35,6 +36,9 @@ final class EyeTrackingService {
      * 0x8 alone leaves plain face tracking. When the last combined client leaves, or none is left, it stops the mode.
      */
     private static final int FACE_COMBINED = 0x2000 | 0x8;
+    /** How long reset waits for the service to report every algorithm stopped. */
+    private static final long RESET_WAIT_MS = 2000;
+    private static final long RESET_POLL_MS = 100;
 
     static final int MEMORY_EYE_TRACKING = 2;
     static final int MEMORY_FACE_TRACKING = 3;
@@ -111,11 +115,13 @@ final class EyeTrackingService {
 
     /**
      * Stops this app's eye and face tracking and ends every lease in the app; users notice the new resets() value and
-     * acquire again without releasing. The service keeps one entry per calling process ("clients' pid" in dumpsys
-     * pxreyetrackingservice), and a stop only removes the caller's: other apps' tracking (PICO Connect runs through
-     * com.pico.xr.openxr_runtime) keeps running. Combined face tracking left running without any client stops.
+     * acquire again without releasing, which starts plain eye and face tracking. The service keeps one entry per
+     * calling process ("clients' pid" in dumpsys pxreyetrackingservice), and a stop only removes the caller's: other
+     * apps' tracking (PICO Connect runs through com.pico.xr.openxr_runtime) keeps running. Combined face tracking left
+     * running without any client stops. Waits up to RESET_WAIT_MS for the service to report nothing running.
      *
-     * @return whether the service reports no eye or face tracking running afterwards, so no other app uses it.
+     * @return whether the service reports no eye, face or combined face tracking running afterwards, so no other app
+     * uses it and the next start begins from a closed camera.
      */
     boolean reset() throws ServiceException {
         synchronized (LEASE) {
@@ -124,7 +130,13 @@ final class EyeTrackingService {
             holders = 0;
             otherAppAtStart = false;
             resets++;
-            return !algorithmRunning();
+            long end = SystemClock.elapsedRealtime() + RESET_WAIT_MS;
+            while (anyAlgorithmRunning()) {
+                if (SystemClock.elapsedRealtime() >= end)
+                    return false;
+                SystemClock.sleep(RESET_POLL_MS);
+            }
+            return true;
         }
     }
 
@@ -207,6 +219,11 @@ final class EyeTrackingService {
      */
     private boolean algorithmRunning() throws ServiceException {
         return algorithmResult("et_running") != 0 || algorithmResult("ft_running") != 0;
+    }
+
+    /** Whether any eye or face tracking runs, combined face tracking included. */
+    private boolean anyAlgorithmRunning() throws ServiceException {
+        return algorithmRunning() || algorithmResult("ft_lipsync_running") != 0;
     }
 
     /** Whether both eye tracking and face tracking (plain or combined with lip sync) run, as this app needs. */

@@ -97,18 +97,25 @@ The tab runs the headset's eye and face tracking while it is shown, even when tr
 when you leave the tab or close the panel. It shares the running tracking with the connection to the PC, so it does not
 interrupt VRCFaceTracking.
 
-**Grey eyes.** When the headset sleeps (taken off, or the power button), PICO's tracking service stops eye tracking
-and forgets every app that used it (`stopAlgorithm by sleep` in the log), and does not start it again on waking. Face
-tracking can keep running, PICO Connect's combined face and lip-sync mode even with no app left, so eye data stops and
-the eyes stay grey. The app checks every 2 seconds that the service runs eye and face tracking and that
-both send new data, and starts them again when not (`starting tracking again` in the log).
+**Grey eyes.** When the headset sleeps (screen off for 2 minutes, after taking it off or pressing the power button),
+PICO's tracking service stops eye tracking and forgets every app that used it (`stopAlgorithm by sleep` in the log),
+and does not start it again on waking. Face tracking can keep running, PICO Connect's combined face and lip-sync mode
+even with no app left, so eye data stops and the eyes stay grey. The service can also keep running while the app
+gets no usable eyes. So while the headset is awake, the app checks every 2 seconds that the service runs eye and face
+tracking, that eye data and face data arrive, and that the face data sees the eyes whenever it sees the face (not
+for 5 seconds counts as a problem). When not, it starts tracking again (`starting tracking again` in the log), at
+most every 10 seconds, waiting twice as long after each restart that did not help, up to 160 seconds.
 
-**Reset the app** on the Test tab stops the app's eye and face tracking on the headset, closes the app and opens it
-again in a new process, so tracking and the connection to the PC start fresh. It also ends PICO Connect's combined face
-and lip-sync mode when no app uses it any more (`StopAlgorithm` with `0x2008`; a stop with only `0x8` does not leave
-that mode). It cannot stop another app's tracking: the service keeps one entry per app, and a stop only removes the
-caller's. If another app (PICO Connect) still runs tracking, the Test tab says so after the restart; restarting the
-headset always clears it.
+**Reset eye and face tracking** on the Test tab stops the headset's eye and face tracking and starts it again for the
+Test tab and the connection to the PC, without restarting the app. It also ends PICO Connect's combined face and
+lip-sync mode when no app uses it any more (`StopAlgorithm` with `0x2008`; a stop with only `0x8` does not leave that
+mode). It cannot stop another app's tracking: the service keeps one entry per app, and a stop only removes the
+caller's. If another app (PICO Connect) still runs tracking, the result says so. Stopping that app's stream, or
+letting the headset sleep for 2 minutes (power button) and waking it, clears it.
+
+**Restart the app** closes the app and opens it again in a new process, so tracking and the connection to the PC start
+fresh; the settings stay. **Erase all app data** (after a confirmation) stops tracking and deletes the settings, the
+paired PC, the pairing key and the supporter licence, as if the app had just been installed; Android closes the app.
 
 ## Pairing by code (optional)
 

@@ -54,8 +54,8 @@ final class TrackingFrame {
     void read(ByteBuffer payload) {
         for (int i = 0; i < weights.length; i++)
             weights[i] = payload.getFloat(WEIGHTS + 4 * i);
-        eyesSeen = payload.getFloat(EYE_INPUT_VALID) == 1f;
-        faceSeen = payload.getFloat(FACE_INPUT_VALID) == 1f;
+        eyesSeen = eyesSeen(payload);
+        faceSeen = faceSeen(payload);
         laughing = payload.getFloat(LAUGHING);
         leftValid = (payload.getInt(LEFT_STATUS) & GAZE_VECTOR_VALID) != 0;
         rightValid = (payload.getInt(RIGHT_STATUS) & GAZE_VECTOR_VALID) != 0;
@@ -70,6 +70,16 @@ final class TrackingFrame {
         // The module reads the pupil in tenths of a millimetre.
         leftPupilMm = payload.getFloat(LEFT_PUPIL) / 10f;
         rightPupilMm = payload.getFloat(RIGHT_PUPIL) / 10f;
+    }
+
+    /** Whether the face slot at the start of payload says the headset sees the eyes (eyesSeen). */
+    static boolean eyesSeen(ByteBuffer payload) {
+        return payload.getFloat(EYE_INPUT_VALID) == 1f;
+    }
+
+    /** Whether the face slot at the start of payload says the headset sees the face (faceSeen). */
+    static boolean faceSeen(ByteBuffer payload) {
+        return payload.getFloat(FACE_INPUT_VALID) == 1f;
     }
 
     void copyFrom(TrackingFrame other) {
